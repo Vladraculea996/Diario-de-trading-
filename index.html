@@ -1,0 +1,74 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#FDFCF3"><title>Diario de trading</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
+<style>
+:root{--f:#FDFCF3;--c:#F4F1E6;--m:#8F5B2E;--n:#0C0B10;--l:#E3DECF}
+*{box-sizing:border-box}body{margin:0;background:var(--f);color:var(--n);font:16px system-ui,sans-serif;padding:16px 16px 84px;max-width:600px;margin:auto}
+h1,h2{font-family:Georgia,serif;margin:8px 0 12px}h1 span{color:var(--m)}h2{font-size:20px;margin-top:20px}
+.card{background:var(--c);border:1px solid var(--l);border-radius:14px;padding:4px 14px 14px;margin-bottom:12px}
+label{display:block;color:var(--m);font-weight:700;margin-top:10px}input,select{width:100%;padding:10px;font:inherit;border:1px solid var(--l);border-radius:8px;background:var(--f);color:var(--n)}
+.ck{display:flex;gap:10px;color:var(--n);font-weight:400}.ck input{width:22px;height:22px;accent-color:var(--m)}
+button,.btn{background:var(--n);color:var(--f);border:0;border-radius:10px;padding:13px;font:700 16px system-ui;width:100%;margin-top:14px;display:block;text-align:center}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--n);padding-bottom:env(safe-area-inset-bottom)}nav button{margin:0;border-radius:0;font-size:14px}nav .on{background:var(--m)}
+.s{padding:12px;border-radius:10px;font-weight:700;color:#fff}
+.row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--l)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px}.cal div{padding:8px 0;border-radius:6px;background:var(--f)}
+.g{color:#2E6B45}.r{color:#A33327}small{color:#55515a}svg{width:100%;height:90px}
+</style>
+<h1>Tu diario <span>de trading</span></h1><main id="v"></main>
+<nav id="nav"></nav>
+<script>
+const K='diario1',$=i=>document.getElementById(i);
+let D={cfg:{bal:1000,risk:1,max:3,loss:50},ops:[]};
+try{D=JSON.parse(localStorage.getItem(K))||D}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){alert('No se pudo guardar')}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const day=(d=new Date)=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const sum=a=>a.reduce((t,o)=>t+o.usd,0),money=n=>`<b class="${n<0?'r':'g'}">${n.toFixed(2)} $</b>`;
+const sel=(id,l,a)=>`<label for="${id}">${l}</label><select id="${id}">${a.map(x=>`<option>${x}</option>`).join('')}</select>`;
+const inp=(id,l,x='type="number" step="any" inputmode="decimal"')=>`<label for="${id}">${l}</label><input id="${id}" ${x}>`;
+const checks=['Dirección clara en 1H y 15m','Precio en zona de oferta/demanda','Confirmación con vela cerrada','Stop loss definido','Estoy tranquilo, no busco recuperar'];
+const today=()=>D.ops.filter(o=>o.date===day());
+const locked=()=>today().length>=D.cfg.max||sum(today())<=-D.cfg.loss;
+function light(){const t=today(),p=sum(t),near=t.length==D.cfg.max-1||p<=-D.cfg.loss/2;
+return `<div class="s" style="background:${locked()?'#A33327':near?'#8F5B2E':'#2E6B45'}">${locked()?'Para por hoy':near?'Cuidado, cerca del límite':'Puedes operar'}: ${t.length}/${D.cfg.max} operaciones, ${p.toFixed(2)} $</div>`}
+const views={
+Nueva(){return light()+`<h2>Antes de entrar</h2><div class="card">${checks.map(c=>`<label class="ck"><input type="checkbox" class="chk">${c}</label>`).join('')}</div>
+<h2>Lotaje XAUUSD</h2><div class="card">${inp('sl','Distancia del stop (en $ del precio del oro)')}<p id="lot"><small>Escribe el stop para calcular.</small></p></div>
+<h2>Registrar</h2><div class="card">${inp('date','Fecha','type="date" value="'+day()+'"')}${inp('hour','Hora de entrada','type="time" value="'+new Date().toTimeString().slice(0,5)+'"')}
+${sel('asset','Activo',['XAUUSD','EURUSD','NAS100','US30','USDCAD'])}${sel('side','Dirección',['Compra','Venta'])}
+${sel('setup','Setup',['Retroceso a FVG','Zona oferta/demanda','Barrido de liquidez','Ruptura (BOS)','Sin setup'])}
+${inp('usd','Resultado en $ (negativo si perdiste)')}${sel('exit','Cómo cerré',['TP','SL','Manual por miedo','Manual según plan'])}
+${sel('emo','Emoción',['Calma','Impaciencia','Miedo','Codicia','Revancha'])}${inp('note','Lección','type="text"')}<button id="add">Guardar operación</button></div>`},
+Historial(){return D.ops.length?[...D.ops].reverse().map(o=>`<div class="card"><div class="row"><span>${o.date} ${o.hour} ${o.asset} ${o.side}</span>${money(o.usd)}</div><small>${esc(o.setup)}, ${esc(o.exit)}, ${esc(o.emo)}. ${o.plan?'En plan':'Fuera de plan'}${o.r!=null?', '+o.r.toFixed(2)+'R':''}<br>${esc(o.note)}</small><br><a href="#" data-del="${o.id}">Borrar</a></div>`).join(''):'<p>Aún no hay operaciones. Registra la primera en Nueva.</p>'},
+Datos(){const a=D.ops;if(!a.length)return'<p>Las estadísticas salen al guardar operaciones.</p>';
+const w=a.filter(o=>o.usd>0),gw=sum(w),gl=-sum(a.filter(o=>o.usd<0));
+let acc=0;const eq=[0,...[...a].sort((x,y)=>(x.date+x.hour).localeCompare(y.date+y.hour)).map(o=>acc+=o.usd)],mn=Math.min(...eq),rg=Math.max(...eq)-mn||1;
+const row=(k,v)=>`<div class="row"><span>${k}</span><span>${v}</span></div>`;
+const by=(t,f)=>{const g={};a.forEach(o=>(g[f(o)]??=[]).push(o));return`<h2>${t}</h2><div class="card">${Object.entries(g).map(([k,l])=>row(esc(k)+' ('+l.length+')',money(sum(l)))).join('')}</div>`};
+const m=day().slice(0,7),[y,mo]=m.split('-'),first=(new Date(y,mo-1,1).getDay()+6)%7,n=new Date(y,mo,0).getDate();
+let cal='<div></div>'.repeat(first);for(let i=1;i<=n;i++){const l=a.filter(o=>o.date===m+'-'+String(i).padStart(2,'0')),p=sum(l);cal+=`<div style="${l.length?`background:${p<0?'#A33327':'#2E6B45'};color:#fff`:''}">${i}</div>`}
+return`<div class="card">${row('Resultado total',money(sum(a)))}${row('Aciertos',(w.length/a.length*100).toFixed(0)+' %')}${row('Factor de beneficio',gl?(gw/gl).toFixed(2):'sin pérdidas')}${row('R promedio',(a.reduce((t,o)=>t+(o.r||0),0)/a.length).toFixed(2))}${row('En plan',(a.filter(o=>o.plan).length/a.length*100).toFixed(0)+' %')}
+<svg viewBox="0 0 100 40" preserveAspectRatio="none"><polyline fill="none" stroke="#8F5B2E" stroke-width="2" vector-effect="non-scaling-stroke" points="${eq.map((v,i)=>i/(eq.length-1)*100+','+(38-(v-mn)/rg*36)).join(' ')}"/></svg></div>
+<h2>Este mes</h2><div class="card"><div class="cal">${['L','M','X','J','V','S','D'].map(d=>'<b>'+d+'</b>').join('')}${cal}</div></div>`+by('Por setup',o=>o.setup)+by('Por hora',o=>o.hour.slice(0,2)+':00')+by('Por emoción',o=>o.emo)+by('Por cierre',o=>o.exit)},
+Ajustes(){const c=D.cfg;return`<div class="card">${inp('bal','Capital de la cuenta ($)')}${inp('risk','Riesgo por operación (%)')}${inp('max','Máximo de operaciones al día')}${inp('loss','Pérdida máxima diaria ($)')}<button id="cfg">Guardar ajustes</button></div>
+<button id="csv">Exportar CSV</button><button id="bk">Descargar copia</button><label class="btn" for="rs">Restaurar copia</label><input id="rs" type="file" accept=".json" hidden>`}};
+function down(n,t){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t]));a.download=n;a.click()}
+let cur='Nueva';
+function show(n){cur=n;$('v').innerHTML=views[n]();$('nav').innerHTML=Object.keys(views).map(k=>`<button class="${k==n?'on':''}">${k}</button>`).join('');
+if(n=='Ajustes')for(const k in D.cfg)$(k).value=D.cfg[k];scrollTo(0,0)}
+$('nav').onclick=e=>{if(e.target.tagName=='BUTTON')show(e.target.textContent)};
+$('v').oninput=e=>{if(e.target.id!='sl')return;const s=+e.target.value,usd=D.cfg.bal*D.cfg.risk/100,l=Math.floor(usd/(s*100)*100+1e-9)/100;
+$('lot').innerHTML=!(s>0)?'<small>Escribe el stop para calcular.</small>':l<.01?`<b class="r">Con 0.01 lotes arriesgas ${s.toFixed(2)} $, más de tus ${usd.toFixed(2)} $. No entres.</b>`:`<b>${l.toFixed(2)} lotes</b> (riesgo ${(l*s*100).toFixed(2)} $)`};
+$('v').onclick=e=>{const id=e.target.id;
+if(e.target.dataset.del){e.preventDefault();if(confirm('¿Borrar esta operación?')){D.ops=D.ops.filter(o=>o.id!=e.target.dataset.del);save();show(cur)}}
+if(id=='add'){const v=i=>$(i).value;if(v('usd')===''||!v('date'))return alert('Falta la fecha o el resultado');
+const plan=[...document.querySelectorAll('.chk')].every(c=>c.checked)&&!locked()&&v('setup')!='Sin setup',risk=D.cfg.bal*D.cfg.risk/100;
+const o={id:Date.now(),plan,usd:+v('usd'),r:risk>0?+v('usd')/risk:null};['date','hour','asset','side','setup','exit','emo','note'].forEach(k=>o[k]=v(k));D.ops.push(o);save();show('Historial')}
+if(id=='cfg'){for(const k in D.cfg)D.cfg[k]=Math.max(0,+$(k).value||0);save();alert('Ajustes guardados')}
+if(id=='csv'){const h=['date','hour','asset','side','setup','usd','r','exit','emo','plan','note'];down('diario.csv','\ufeff'+[h,...D.ops.map(o=>h.map(k=>o[k]))].map(r=>r.map(x=>'"'+String(x??'').replace(/^([=+@])/,"'$1").replace(/"/g,'""')+'"').join(',')).join('\n'))}
+if(id=='bk')down('diario-copia.json',JSON.stringify(D))};
+$('v').onchange=async e=>{if(e.target.id!='rs')return;try{const x=JSON.parse(await e.target.files[0].text());if(!x.cfg||!Array.isArray(x.ops))throw 0;
+x.ops.forEach(o=>{o.id=+o.id;o.usd=+o.usd;o.r=o.r==null?null:+o.r;for(const k of['date','hour','asset','side'])o[k]=esc(o[k])});
+if(confirm('Se reemplazarán los datos actuales. ¿Seguir?')){D=x;save();show('Historial')}}catch(err){alert('Ese archivo no es una copia válida')}};
+show('Nueva');
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></html>
